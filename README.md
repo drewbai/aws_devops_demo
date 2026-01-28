@@ -1,133 +1,83 @@
-AWS DevOps Demo — Serverless Lambda + API Gateway (Terraform)
-A fully reproducible, infrastructure‑as‑code demonstration that deploys an AWS Lambda function behind an API Gateway HTTP API using Terraform.
-This project is designed as a DevOps interview‑ready artifact, showcasing cloud fundamentals, IaC discipline, and clean operational patterns.
+# AWS DevOps Demo: Lambda + API Gateway + Terraform
 
-🚀 Overview
-This demo provisions a complete serverless application using Terraform:
+Minimal, production-ready example for interview discussion:
+- AWS Lambda (Python)
+- API Gateway HTTP API (v2)
+- IAM role with least-privilege
+- Terraform IaC provisioning
+- Packaging/deploy instructions
+- Curl test
 
-AWS Lambda (Python 3.12)
+## Overview
+Architecture: HTTP API → Lambda (Python 3.12) → CloudWatch Logs.
+- Lambda emits structured JSON logs with `service`, `level`, `message`, plus request context.
+- API Gateway `$default` stage writes access logs to CloudWatch.
+- IAM role grants only basic CloudWatch Logs permissions via the managed `AWSLambdaBasicExecutionRole` policy.
 
-API Gateway HTTP API with $default route
+## Files
+- `lambda_function.py` – Handler with structured logging, JSON response.
+- `main.tf` – Terraform for IAM role, Lambda, HTTP API, integration, route, stage, and Lambda permission.
 
-IAM execution role with least‑privilege policy
+## Prerequisites
+- Terraform ≥ 1.5
+- AWS account credentials configured (e.g., `aws configure`). The identity must have permissions to create IAM roles/policies, Lambda, API Gateway, and CloudWatch log groups.
+- PowerShell on Windows (for the provided commands)
 
-Lambda invoke permissions for API Gateway
+## Quickstart (Windows PowerShell)
+From the repository folder `aws_devops_demo`:
 
-Automatic deployment via API Gateway default stage
+```powershell
+$ErrorActionPreference = "Stop"
 
-The result is a live, public HTTP endpoint returning a simple JSON response.
+# 1) Package the Lambda
+New-Item -ItemType Directory -Force .\build | Out-Null
+Compress-Archive -Path .\lambda_function.py -DestinationPath .\build\lambda.zip -Force
 
-🧱 Architecture
-Code
-Client → API Gateway HTTP API → Lambda Function → CloudWatch Logs
-Terraform manages:
-
-IAM role + policy attachment
-
-Lambda packaging + deployment
-
-API Gateway creation
-
-Integration + routing
-
-Permissions
-
-Outputs (invoke URL)
-
-📁 Project Structure
-Code
-aws_devops_demo/
-│
-├── lambda_function.py      # Python Lambda handler
-├── function.zip            # Packaged Lambda artifact
-├── main.tf                 # Terraform configuration
-└── README.md               # Project documentation
-🧩 Lambda Function (Python)
-python
-def lambda_handler(event, context):
-    return {
-        "statusCode": 200,
-        "body": "Hello from Drew's AWS Lambda!"
-    }
-🛠️ Terraform Configuration
-The Terraform file (main.tf) includes:
-
-AWS provider configuration
-
-IAM role + policy
-
-Lambda function resource
-
-API Gateway HTTP API
-
-Integration + route
-
-Lambda permission
-
-Output for the invoke URL
-
-This ensures a single‑command deployment.
-
-▶️ How to Deploy
-1. Configure AWS CLI
-Code
-aws configure
-Use your IAM user’s access key and secret key.
-
-2. Initialize Terraform
-Code
+# 2) Deploy with Terraform (change region if desired)
 terraform init
-3. Apply the Infrastructure
-Code
-terraform apply
-Approve with:
+terraform apply -auto-approve -var "region=us-east-1"
 
-Code
-yes
-Terraform will output:
+# 3) Test the endpoint
+$endpoint = terraform output -raw api_endpoint
+curl.exe -sS "$endpoint/hello"
+```
 
-Code
-invoke_url = "https://xxxxx.execute-api.us-east-1.amazonaws.com"
-4. Test the Endpoint
-Code
-curl https://xxxxx.execute-api.us-east-1.amazonaws.com
-Expected:
+Expected JSON response:
+```json
+{
+  "service": "aws-devops-demo",
+  "message": "Hello from Lambda",
+  "requestId": "..."
+}
+```
 
-Code
-Hello from Drew's AWS Lambda!
-🧹 Cleanup
-To remove all resources:
+Optional: include a correlation ID header to see it in logs
+```powershell
+curl.exe -sS -H "x-correlation-id: demo-123" "$endpoint/hello"
+```
 
-Code
-terraform destroy
-Approve with:
+## Observability
+- Lambda structured logs: CloudWatch Logs (default group `/aws/lambda/aws-devops-demo-hello`).
+- API Gateway access logs: CloudWatch Logs in `/aws/apigw/aws-devops-demo-http-api`.
 
-Code
-yes
-🎯 What This Demo Demonstrates
-Cloud fundamentals (IAM, Lambda, API Gateway)
+## Security & Least Privilege
+- Lambda execution role uses only `AWSLambdaBasicExecutionRole` for logs.
+- `aws_lambda_permission` restricts API Gateway invocation to the `GET /hello` route for this API.
+- Resource names prefixed by `aws-devops-demo` for clear scoping.
 
-Infrastructure as Code with Terraform
+## Customize
+- Change the project prefix:
+  - Update `var.project` default in `main.tf`, or pass `-var "project=your-prefix"` during `terraform apply`.
+- Change region: pass `-var "region=your-aws-region"`.
+- Adjust memory/timeout/env in `aws_lambda_function` if needed.
 
-Least‑privilege IAM role design
+## Cleanup
+Destroy all resources to avoid charges:
+```powershell
+terraform destroy -auto-approve -var "region=us-east-1"
+```
 
-Serverless deployment patterns
-
-Reproducible, deterministic DevOps workflow
-
-Clean separation of code + infrastructure
-
-This is a strong portfolio artifact for DevOps, Cloud, and Platform Engineering roles.
-
-📌 Future Enhancements (Optional)
-Add CloudWatch log queries
-
-Add environment variables
-
-Add multiple routes
-
-Add S3 integration
-
-Add CI/CD pipeline (GitHub Actions)
-
-Add local debugging via AWS SAM
+## Notes for Interviews
+- Uses HTTP API (API Gateway v2) with `AWS_PROXY` and payload format 2.0.
+- `$default` stage simplifies base URL (no stage path).
+- Hash-based code updates via `source_code_hash` ensure Terraform deploys new zip builds.
